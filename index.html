@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="LifeClock — a countdown of your estimated remaining lifetime, down to the centisecond.">
+<title>LifeClock</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%8F%B3%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0a0a0c;
+    --surface:#131316;
+    --surface-2:#1a1a1f;
+    --border:#26262b;
+    --ink:#e8e6e3;
+    --ink-2:#a8a5a0;
+    --ink-3:#6b6863;
+    --red:#ff3b30;
+    --red-dim:#8f221b;
+    --red-faint:#2a1210;
+    --track:#17110f;
+    --dh:clamp(40px,8.2vw,88px); /* seven-segment digit height */
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  .wrap{max-width:1060px;margin:0 auto;padding:0 20px 64px}
+  .num{font-variant-numeric:tabular-nums;font-family:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
+
+  /* ---------- header / clock ---------- */
+  header{padding-top:26px;text-align:center}
+  .brand{
+    font-size:11px;letter-spacing:.55em;text-indent:.55em;
+    color:var(--ink-3);text-transform:uppercase;margin:0 0 22px;
+  }
+  .clock{
+    display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;
+    gap:0 clamp(6px,1.4vw,14px);
+    filter:drop-shadow(0 0 10px rgba(255,59,48,.38)) drop-shadow(0 0 34px rgba(255,59,48,.16));
+  }
+  .half{display:flex;align-items:flex-end;gap:clamp(6px,1.4vw,14px)}
+  .grp{display:flex;flex-direction:column;align-items:center}
+  .grp .digits{display:flex;gap:clamp(3px,.7vw,7px)}
+  .digit{height:var(--dh);width:auto;display:block}
+  .grp.small .digit{height:calc(var(--dh)*.62)}
+  .digit polygon{fill:var(--red-faint)}
+  .digit polygon.lit{fill:var(--red)}
+  .ulabel{
+    margin-top:8px;font-size:10px;letter-spacing:.28em;text-indent:.28em;
+    text-transform:uppercase;color:var(--ink-3);
+  }
+  .colon{
+    height:var(--dh);display:flex;flex-direction:column;justify-content:center;
+    gap:calc(var(--dh)*.24);padding-bottom:calc(var(--dh)*.02);
+  }
+  .colon i{
+    width:calc(var(--dh)*.10);height:calc(var(--dh)*.10);
+    background:var(--red);border-radius:2px;display:block;
+  }
+  .colon.dot{justify-content:flex-end;padding-bottom:calc(var(--dh)*.62 * .06)}
+  .colon.dot i+i{display:none}
+  .colon,.grp{margin-bottom:24px} /* room for labels below digits */
+  .grp{margin-bottom:0}
+  .subline{margin:6px 0 0;color:var(--ink-2);font-size:13px}
+  .subline b{color:var(--ink);font-weight:600}
+  .overtime{color:var(--red);font-size:13px;margin:8px 0 0}
+  @media (max-width:660px){ .colon.mid{display:none} }
+
+  /* ---------- settings ---------- */
+  .settings{
+    margin:30px auto 0;max-width:860px;
+    background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  }
+  .settings summary{
+    cursor:pointer;list-style:none;padding:10px 16px;
+    font-size:13px;color:var(--ink-2);display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+  }
+  .settings summary::-webkit-details-marker{display:none}
+  .settings summary::before{content:"▸";color:var(--ink-3);transition:transform .15s}
+  .settings[open] summary::before{transform:rotate(90deg)}
+  .settings summary b{color:var(--ink);font-weight:600}
+  .settings .body{padding:6px 16px 16px;border-top:1px solid var(--border)}
+  .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 18px;margin-top:12px}
+  .field label{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin-bottom:5px}
+  .field input,.field select{
+    width:100%;padding:8px 10px;border-radius:7px;
+    background:var(--surface-2);border:1px solid var(--border);color:var(--ink);
+    font:inherit;color-scheme:dark;
+  }
+  .field input:focus,.field select:focus{outline:2px solid var(--red-dim);outline-offset:1px;border-color:var(--red-dim)}
+  .settings .foot{
+    display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px;
+  }
+  .privacy{font-size:12px;color:var(--ink-3);margin:0;max-width:560px}
+  .btn{
+    background:var(--surface-2);border:1px solid var(--border);color:var(--ink-2);
+    border-radius:7px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer;
+  }
+  .btn:hover{color:var(--ink);border-color:var(--ink-3)}
+
+  /* ---------- progress bars ---------- */
+  section{margin-top:44px}
+  h2{
+    font-size:11px;letter-spacing:.3em;text-indent:.3em;text-transform:uppercase;
+    color:var(--ink-3);font-weight:600;margin:0 0 14px;text-align:center;
+  }
+  .bar{
+    display:grid;grid-template-columns:190px 1fr 130px;gap:12px;align-items:center;
+    margin-bottom:10px;
+  }
+  .bl{font-size:12px;color:var(--ink-2);text-align:right}
+  .bv{font-size:12px;color:var(--ink);text-align:left;white-space:nowrap}
+  .bv small{color:var(--ink-3)}
+  .track{
+    position:relative;height:26px;border-radius:6px;overflow:hidden;
+    background:var(--track);border:1px solid var(--border);
+  }
+  .bar.life .track{height:34px}
+  .fill{
+    position:absolute;inset:0;right:auto;width:50%;
+    background:linear-gradient(180deg,#ff5a50,var(--red) 55%,#d92a20);
+    border-radius:4px;
+  }
+  .intext{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:11px;letter-spacing:.14em;text-indent:.14em;text-transform:uppercase;
+    color:var(--ink);text-shadow:0 1px 3px rgba(0,0,0,.85);
+    white-space:nowrap;pointer-events:none;
+  }
+  @media (max-width:700px){
+    .bar{grid-template-columns:1fr auto;grid-template-rows:auto auto;gap:4px 10px}
+    .bl{grid-column:1;text-align:left}
+    .bv{grid-column:2;text-align:right}
+    .track{grid-column:1 / -1}
+    .intext{font-size:10px;letter-spacing:.08em}
+  }
+
+  /* ---------- stat tiles ---------- */
+  .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  @media (max-width:700px){ .tiles{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  @media (max-width:380px){ .tiles{grid-template-columns:minmax(0,1fr)} }
+  .tile{
+    background:var(--surface);border:1px solid var(--border);border-radius:10px;
+    padding:14px 16px 12px;
+  }
+  .tile .v{font-size:clamp(15px,1.75vw,19px);font-weight:650;color:var(--ink);white-space:nowrap}
+  .tile .l{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin-top:4px}
+
+  /* ---------- life in months ---------- */
+  .grid-note{font-size:12px;color:var(--ink-3);text-align:center;margin:0 0 14px}
+  .mgrid{
+    display:grid;grid-template-columns:repeat(36,1fr);gap:3px;
+    max-width:860px;margin:0 auto;
+  }
+  .mgrid i{
+    display:block;aspect-ratio:1;border-radius:2px;
+    background:var(--red-dim);
+  }
+  .mgrid i.future{background:transparent;box-shadow:inset 0 0 0 1px var(--border)}
+  .mgrid i.current{background:var(--red);animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  footer{
+    margin-top:56px;text-align:center;font-size:12px;color:var(--ink-3);
+    border-top:1px solid var(--border);padding-top:18px;
+  }
+  footer a{color:var(--ink-3)}
+
+  @media (prefers-reduced-motion:reduce){
+    .mgrid i.current{animation:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="brand">LifeClock</p>
+    <div class="clock" id="clock" role="timer" aria-live="off" aria-label="Estimated time remaining"></div>
+    <p class="subline" id="subline"></p>
+    <p class="overtime" id="overtime" hidden></p>
+
+    <details class="settings" id="settings">
+      <summary>
+        Your details — life expectancy <b id="leOut">—</b> · est. end <b id="eolOut">—</b>
+      </summary>
+      <div class="body">
+        <div class="fields">
+          <div class="field">
+            <label for="f-dob">Date of birth</label>
+            <input type="date" id="f-dob" min="1900-01-01">
+          </div>
+          <div class="field">
+            <label for="f-sex">Sex</label>
+            <select id="f-sex">
+              <option value="m">Male</option>
+              <option value="f">Female</option>
+              <option value="x">Prefer not to say (average)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-country">Country / region</label>
+            <select id="f-country"></select>
+          </div>
+          <div class="field">
+            <label for="f-smoke">Smoking</label>
+            <select id="f-smoke">
+              <option value="never">Never smoked</option>
+              <option value="former">Former smoker</option>
+              <option value="current">Current smoker</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-exercise">Exercise</label>
+            <select id="f-exercise">
+              <option value="regular">Regular (3+ times a week)</option>
+              <option value="some">Occasional</option>
+              <option value="rare">Rarely</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-override">Override life expectancy (years)</label>
+            <input type="number" id="f-override" min="1" max="120" step="0.1" placeholder="optional — e.g. 85">
+          </div>
+        </div>
+        <div class="foot">
+          <p class="privacy">Everything you enter is saved only in this browser (localStorage) so it's still here next visit. Nothing is sent to or stored on any server.</p>
+          <button class="btn" id="clearBtn" type="button">Clear my data</button>
+        </div>
+      </div>
+    </details>
+  </header>
+
+  <section aria-label="Time remaining in each unit">
+    <h2>Time remaining</h2>
+    <div id="bars"></div>
+  </section>
+
+  <section aria-label="Statistics">
+    <h2>The numbers</h2>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section aria-label="Your life in months">
+    <h2>Your life in months</h2>
+    <p class="grid-note" id="gridNote"></p>
+    <div class="mgrid" id="mgrid"></div>
+  </section>
+
+  <footer>
+    Life-expectancy figures are rough population averages with crude lifestyle adjustments —
+    a toy to make time visible, not a prophecy.
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ================= configuration ================= */
+
+const DEFAULTS = { dob:"1985-09-07", sex:"m", country:"AU", smoke:"never", exercise:"some", override:"" };
+const STORE_KEY = "lifeclock.profile.v1";
+
+/* Period life expectancy at birth, approx. recent years: [male, female] */
+const LE = {
+  AU:["Australia",81.2,85.3],
+  NZ:["New Zealand",80.2,83.7],
+  UK:["United Kingdom",79.0,82.9],
+  IE:["Ireland",80.5,84.1],
+  US:["United States",74.8,80.2],
+  CA:["Canada",79.5,84.0],
+  JP:["Japan",81.1,87.1],
+  DE:["Germany",78.2,83.0],
+  FR:["France",79.4,85.3],
+  CN:["China",75.0,80.5],
+  IN:["India",67.7,70.1],
+  WORLD:["World average",70.5,75.6],
+};
+const SMOKE_ADJ = { never:0, former:-2, current:-8 };
+const EXERCISE_ADJ = { regular:2, some:1, rare:0 };
+
+const MS_DAY = 86400000;
+const MS_YEAR = 31556952000; /* mean Gregorian year */
+
+/* ================= profile / persistence ================= */
+
+let profile = loadProfile();
+
+function loadProfile(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(!raw) return {...DEFAULTS};
+    const p = JSON.parse(raw);
+    return {...DEFAULTS, ...p};
+  }catch(e){ return {...DEFAULTS}; }
+}
+function saveProfile(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(profile)); }catch(e){}
+}
+
+/* ================= date helpers ================= */
+
+function parseDob(s){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if(!m) return new Date(1985,8,7);
+  return new Date(+m[1], +m[2]-1, +m[3]);
+}
+function daysInMonth(y,m){ return new Date(y, m+1, 0).getDate(); }
+function addMonths(d, n){
+  const r = new Date(d);
+  const day = r.getDate();
+  r.setDate(1);
+  r.setMonth(r.getMonth() + n);
+  r.setDate(Math.min(day, daysInMonth(r.getFullYear(), r.getMonth())));
+  return r;
+}
+/* calendar-aware breakdown of (to - from) into Y M D h m s + leftover ms */
+function calDiff(from, to){
+  if(to <= from) return {y:0,mo:0,d:0,h:0,mi:0,s:0,ms:0,totalMonths:0};
+  let months = (to.getFullYear()-from.getFullYear())*12 + (to.getMonth()-from.getMonth());
+  let anchor = addMonths(from, months);
+  if(anchor > to){ months--; anchor = addMonths(from, months); }
+  let rem = to - anchor;
+  const d  = Math.floor(rem / MS_DAY);            rem -= d*MS_DAY;
+  const h  = Math.floor(rem / 3600000);           rem -= h*3600000;
+  const mi = Math.floor(rem / 60000);             rem -= mi*60000;
+  const s  = Math.floor(rem / 1000);              rem -= s*1000;
+  return { y:Math.floor(months/12), mo:months%12, d, h, mi, s, ms:rem, totalMonths:months };
+}
+
+/* ================= life expectancy model ================= */
+
+function computeDerived(p){
+  const dob = parseDob(p.dob);
+  const row = LE[p.country] || LE.WORLD;
+  const base = p.sex==="m" ? row[1] : p.sex==="f" ? row[2] : (row[1]+row[2])/2;
+  let le = base + (SMOKE_ADJ[p.smoke]||0) + (EXERCISE_ADJ[p.exercise]||0);
+  const ov = parseFloat(p.override);
+  if(!isNaN(ov) && ov > 0) le = ov;
+  le = Math.min(120, Math.max(1, le));
+  const whole = Math.floor(le);
+  const eol = new Date(addMonths(dob, whole*12).getTime() + (le-whole)*MS_YEAR);
+  return { dob, le, eol, totalMs: eol - dob };
+}
+let D = computeDerived(profile);
+
+/* approximate seconds in a lifetime, e.g. "2.6 Billion" */
+function lifeSecondsText(totalMs){
+  const s = totalMs/1000;
+  if(s >= 1e9) return "~" + (s/1e9).toFixed(1).replace(/\.0$/,"") + " Billion";
+  return "~" + Math.round(s/1e6) + " Million";
+}
+
+/* ================= seven-segment display ================= */
+
+const SEG_POLYS = (function(){
+  const W=56, H=100, T=10, G=1.6;
+  const L=7, R=W-7, TOP=7, MID=H/2, BOT=H-7;
+  const pts = a => a.map(p=>p.join(",")).join(" ");
+  const h = y => {
+    const x1=L+G, x2=R-G;
+    return pts([[x1,y],[x1+T/2,y-T/2],[x2-T/2,y-T/2],[x2,y],[x2-T/2,y+T/2],[x1+T/2,y+T/2]]);
+  };
+  const v = (x,y1,y2) => {
+    const a=y1+G, b=y2-G;
+    return pts([[x,a],[x+T/2,a+T/2],[x+T/2,b-T/2],[x,b],[x-T/2,b-T/2],[x-T/2,a+T/2]]);
+  };
+  return { A:h(TOP), G:h(MID), D:h(BOT), F:v(L,TOP,MID), B:v(R,TOP,MID), E:v(L,MID,BOT), C:v(R,MID,BOT) };
+})();
+const DIGIT_SEGS = ["ABCDEF","BC","ABGED","ABCDG","FGBC","AFGCD","AFGEDC","ABC","ABCDEFG","ABCDFG"];
+
+function makeDigit(){
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS,"svg");
+  svg.setAttribute("viewBox","0 0 56 100");
+  svg.setAttribute("class","digit");
+  svg.setAttribute("aria-hidden","true");
+  const polys = {};
+  for(const k of "ABCDEFG"){
+    const p = document.createElementNS(NS,"polygon");
+    p.setAttribute("points", SEG_POLYS[k]);
+    p.setAttribute("transform","skewX(-3)");
+    svg.appendChild(p);
+    polys[k] = p;
+  }
+  let last = -1;
+  return {
+    el: svg,
+    set(n){
+      if(n === last) return;
+      last = n;
+      const lit = DIGIT_SEGS[n];
+      for(const k of "ABCDEFG") polys[k].classList.toggle("lit", lit.includes(k));
+    }
+  };
+}
+
+const clockEl = document.getElementById("clock");
+const clockGroups = {}; /* name -> [digit,digit] */
+
+function buildClock(){
+  const mkGroup = (name, label, small) => {
+    const g = document.createElement("div");
+    g.className = "grp" + (small ? " small" : "");
+    const ds = document.createElement("div");
+    ds.className = "digits";
+    const a = makeDigit(), b = makeDigit();
+    ds.appendChild(a.el); ds.appendChild(b.el);
+    const l = document.createElement("span");
+    l.className = "ulabel"; l.textContent = label;
+    g.appendChild(ds); g.appendChild(l);
+    clockGroups[name] = [a,b];
+    return g;
+  };
+  const mkColon = cls => {
+    const c = document.createElement("div");
+    c.className = "colon" + (cls ? " "+cls : "");
+    c.innerHTML = "<i></i><i></i>";
+    return c;
+  };
+  const half1 = document.createElement("div"); half1.className = "half";
+  half1.appendChild(mkGroup("y","years"));
+  half1.appendChild(mkColon());
+  half1.appendChild(mkGroup("mo","months"));
+  half1.appendChild(mkColon());
+  half1.appendChild(mkGroup("d","days"));
+  const half2 = document.createElement("div"); half2.className = "half";
+  half2.appendChild(mkGroup("h","hours"));
+  half2.appendChild(mkColon());
+  half2.appendChild(mkGroup("mi","min"));
+  half2.appendChild(mkColon());
+  half2.appendChild(mkGroup("s","sec"));
+  half2.appendChild(mkColon("dot"));
+  half2.appendChild(mkGroup("cs","", true));
+  clockEl.appendChild(half1);
+  clockEl.appendChild(mkColon("mid"));
+  clockEl.appendChild(half2);
+}
+function setGroup(name, value){
+  const v = Math.max(0, Math.min(99, value));
+  clockGroups[name][0].set(Math.floor(v/10));
+  clockGroups[name][1].set(v%10);
+}
+
+/* ================= progress bars ================= */
+
+const BAR_DEFS = [
+  { id:"ms",    label:"Milliseconds in this second" },
+  { id:"sec",   label:"Seconds in this minute" },
+  { id:"min",   label:"Minutes in this hour",  intext:"~4 Thousand seconds in this hour" },
+  { id:"hour",  label:"Hours in this day" },
+  { id:"day",   label:"Days in this month",   intext:"~2.5 Million seconds in this month" },
+  { id:"month", label:"Months in this year" },
+  { id:"life",  label:"Years in your life",   life:true },
+];
+const barEls = {};
+
+function buildBars(){
+  const host = document.getElementById("bars");
+  for(const def of BAR_DEFS){
+    const row = document.createElement("div");
+    row.className = "bar" + (def.life ? " life" : "");
+    row.innerHTML =
+      '<span class="bl"></span>' +
+      '<div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100">' +
+        '<div class="fill"></div><span class="intext"></span>' +
+      '</div>' +
+      '<span class="bv num"></span>';
+    row.querySelector(".bl").textContent = def.label;
+    row.querySelector(".intext").textContent = def.intext || "";
+    row.querySelector(".track").setAttribute("aria-label", def.label + " remaining");
+    host.appendChild(row);
+    barEls[def.id] = {
+      fill: row.querySelector(".fill"),
+      val: row.querySelector(".bv"),
+      track: row.querySelector(".track"),
+      intext: row.querySelector(".intext"),
+    };
+  }
+}
+function setBar(id, remainingFrac, valueText){
+  const b = barEls[id];
+  const pct = Math.max(0, Math.min(1, remainingFrac)) * 100;
+  b.fill.style.width = pct.toFixed(3) + "%";
+  b.val.textContent = valueText;
+  b.track.setAttribute("aria-valuenow", pct.toFixed(1));
+}
+
+/* ================= stat tiles ================= */
+
+const TILE_DEFS = [
+  { id:"slived",  label:"Seconds lived" },
+  { id:"sleft",   label:"Seconds remaining" },
+  { id:"pct",     label:"Life elapsed" },
+  { id:"dleft",   label:"Days remaining" },
+  { id:"satleft", label:"Saturdays remaining" },
+  { id:"beats",   label:"Heartbeats so far (~72 bpm)" },
+];
+const tileEls = {};
+function buildTiles(){
+  const host = document.getElementById("tiles");
+  for(const def of TILE_DEFS){
+    const t = document.createElement("div");
+    t.className = "tile";
+    t.innerHTML = '<div class="v num"></div><div class="l"></div>';
+    t.querySelector(".l").textContent = def.label;
+    host.appendChild(t);
+    tileEls[def.id] = t.querySelector(".v");
+  }
+}
+function countSaturdays(from, to){
+  if(to <= from) return 0;
+  const days = Math.floor((to - from) / MS_DAY);
+  let n = Math.floor(days / 7);
+  const extra = days % 7;
+  const dow = from.getDay(); /* 6 = Saturday */
+  for(let i = 1; i <= extra; i++){
+    if((dow + i) % 7 === 6) n++;
+  }
+  return n;
+}
+
+/* ================= life-in-months grid ================= */
+
+let gridCells = [];
+let gridCurrentIdx = -1;
+function buildGrid(){
+  const host = document.getElementById("mgrid");
+  host.innerHTML = "";
+  gridCells = [];
+  gridCurrentIdx = -1;
+  const total = Math.round(D.le * 12);
+  const frag = document.createDocumentFragment();
+  for(let i = 0; i < total; i++){
+    const c = document.createElement("i");
+    frag.appendChild(c);
+    gridCells.push(c);
+  }
+  host.appendChild(frag);
+  host.setAttribute("aria-label", "Grid of " + total + " months of estimated life");
+}
+function updateGrid(now){
+  const lived = calDiff(D.dob, now).totalMonths;
+  if(lived === gridCurrentIdx) return;
+  gridCurrentIdx = lived;
+  const total = gridCells.length;
+  for(let i = 0; i < total; i++){
+    gridCells[i].className = i < lived ? "" : i === lived ? "current" : "future";
+  }
+  const left = Math.max(0, total - lived);
+  document.getElementById("gridNote").textContent =
+    "Each cell is one month — " + lived.toLocaleString() + " lived, ~" +
+    left.toLocaleString() + " remaining of " + total.toLocaleString() + ".";
+}
+
+/* ================= settings form ================= */
+
+function buildForm(){
+  const cSel = document.getElementById("f-country");
+  for(const [code, row] of Object.entries(LE)){
+    const o = document.createElement("option");
+    o.value = code; o.textContent = row[0];
+    cSel.appendChild(o);
+  }
+  syncForm();
+  const ids = ["dob","sex","country","smoke","exercise","override"];
+  for(const id of ids){
+    document.getElementById("f-"+id).addEventListener("change", onFormChange);
+  }
+  document.getElementById("f-override").addEventListener("input", onFormChange);
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    try{ localStorage.removeItem(STORE_KEY); }catch(e){}
+    profile = {...DEFAULTS};
+    syncForm();
+    applyProfile(false);
+  });
+}
+function syncForm(){
+  document.getElementById("f-dob").value = profile.dob;
+  document.getElementById("f-sex").value = profile.sex;
+  document.getElementById("f-country").value = profile.country;
+  document.getElementById("f-smoke").value = profile.smoke;
+  document.getElementById("f-exercise").value = profile.exercise;
+  document.getElementById("f-override").value = profile.override;
+}
+function onFormChange(){
+  const dob = document.getElementById("f-dob").value;
+  profile = {
+    dob: /^\d{4}-\d{2}-\d{2}$/.test(dob) ? dob : profile.dob,
+    sex: document.getElementById("f-sex").value,
+    country: document.getElementById("f-country").value,
+    smoke: document.getElementById("f-smoke").value,
+    exercise: document.getElementById("f-exercise").value,
+    override: document.getElementById("f-override").value,
+  };
+  applyProfile(true);
+}
+function applyProfile(persist){
+  D = computeDerived(profile);
+  if(persist) saveProfile();
+  barEls.life.intext.textContent = lifeSecondsText(D.totalMs) + " seconds in your life";
+  document.getElementById("leOut").textContent = D.le.toFixed(1) + " years";
+  document.getElementById("eolOut").textContent = fmtDate(D.eol);
+  buildGrid();
+  gridCurrentIdx = -1;
+  render();
+}
+
+/* ================= formatting ================= */
+
+const pad2 = n => String(n).padStart(2,"0");
+function fmtDate(d){
+  return d.toLocaleDateString(undefined, { day:"numeric", month:"short", year:"numeric" });
+}
+function fmtYMD(c){ return c.y + "y " + c.mo + "m " + c.d + "d"; }
+
+/* ================= render loop ================= */
+
+let lastAria = 0;
+function render(){
+  const now = new Date();
+  const remMs = D.eol - now;
+  const alive = remMs > 0;
+  const rem = alive ? calDiff(now, D.eol) : {y:0,mo:0,d:0,h:0,mi:0,s:0,ms:0};
+  const elapsed = calDiff(D.dob, now);
+
+  /* clock */
+  setGroup("y", rem.y); setGroup("mo", rem.mo); setGroup("d", rem.d);
+  setGroup("h", rem.h); setGroup("mi", rem.mi); setGroup("s", rem.s);
+  setGroup("cs", alive ? Math.floor(rem.ms/10) : 0);
+
+  /* subline */
+  const sub = document.getElementById("subline");
+  sub.innerHTML = "Elapsed <b>" + fmtYMD(elapsed) + "</b> &nbsp;·&nbsp; Remaining <b>" +
+    (alive ? fmtYMD(rem) : "0y 0m 0d") + "</b> &nbsp;·&nbsp; Estimated end <b>" + fmtDate(D.eol) + "</b>";
+  const over = document.getElementById("overtime");
+  over.hidden = alive;
+  if(!alive){
+    const o = calDiff(D.eol, now);
+    over.textContent = "You've outlived the estimate by " + fmtYMD(o) + " — every second is a bonus.";
+  }
+
+  /* progress bars (fill = fraction of the unit remaining) */
+  const ms = now.getMilliseconds();
+  const s  = now.getSeconds() + ms/1000;
+  const mi = now.getMinutes() + s/60;
+  const h  = now.getHours() + mi/60;
+  const dim = daysInMonth(now.getFullYear(), now.getMonth());
+  const dayF = (now.getDate()-1) + h/24;
+  const moF  = now.getMonth() + dayF/dim;
+  const lifeRem = alive ? remMs / D.totalMs : 0;
+
+  setBar("ms",    (1000-ms)/1000, Math.round(1000-ms) + " ms left");
+  setBar("sec",   (60-s)/60,      (60-s).toFixed(1) + " s left");
+  setBar("min",   (60-mi)/60,     (60-mi).toFixed(1) + " min left");
+  setBar("hour",  (24-h)/24,      (24-h).toFixed(1) + " h left");
+  setBar("day",   (dim-dayF)/dim, (dim-dayF).toFixed(1) + " days left");
+  setBar("month", (12-moF)/12,    (12-moF).toFixed(2) + " months left");
+  setBar("life",  lifeRem,        alive ? (remMs/MS_YEAR).toFixed(2) + " years left" : "0 years left");
+
+  /* tiles */
+  const livedS = Math.max(0, Math.floor((now - D.dob)/1000));
+  tileEls.slived.textContent = livedS.toLocaleString();
+  tileEls.sleft.textContent = alive ? Math.floor(remMs/1000).toLocaleString() : "0";
+  tileEls.pct.textContent = alive ? ((now - D.dob)/D.totalMs*100).toFixed(6) + " %" : "100+ %";
+  tileEls.dleft.textContent = alive ? Math.floor(remMs/MS_DAY).toLocaleString() : "0";
+  tileEls.satleft.textContent = alive ? "~" + countSaturdays(now, D.eol).toLocaleString() : "0";
+  tileEls.beats.textContent = "~" + Math.floor(livedS*1.2).toLocaleString();
+
+  /* months grid (only changes monthly) */
+  updateGrid(now);
+
+  /* screen-reader label, once per second */
+  if(now.getSeconds() !== lastAria){
+    lastAria = now.getSeconds();
+    clockEl.setAttribute("aria-label",
+      alive
+        ? "Estimated time remaining: " + rem.y + " years, " + rem.mo + " months, " + rem.d +
+          " days, " + pad2(rem.h) + ":" + pad2(rem.mi) + ":" + pad2(rem.s)
+        : "Past the estimate");
+  }
+}
+
+/* ================= boot ================= */
+
+buildClock();
+buildBars();
+buildTiles();
+buildForm();
+applyProfile(false);
+
+const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if(reduced){
+  setInterval(render, 1000);
+}else{
+  (function loop(){ render(); requestAnimationFrame(loop); })();
+}
+</script>
+</body>
+</html>
