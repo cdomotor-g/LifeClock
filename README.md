@@ -4,6 +4,8 @@ A single-page countdown of your estimated remaining lifetime — down to the cen
 
 **Live page:** enable GitHub Pages for this repo (Settings → Pages → Deploy from branch → `main`, root) and `index.html` is the whole app. No build step, no dependencies, no server.
 
+https://cdomotor-g.github.io/LifeClock/
+
 ## What it shows
 
 - A red seven-segment clock counting down `YY:MM:DD:HH:MM:SS.cs` to your estimated end of life
